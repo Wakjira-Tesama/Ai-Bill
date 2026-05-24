@@ -1,0 +1,27 @@
+{
+  "name": "telebirr-bill-pay",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "npm@10.8.2",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "db:generate": "npm run db:generate -w @telebirr/backend",
+    "db:migrate": "npm run db:migrate -w @telebirr/backend",
+    "db:push": "npm run db:push -w @telebirr/backend",
+    "db:studio": "npm run db:studio -w @telebirr/backend"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.4",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
