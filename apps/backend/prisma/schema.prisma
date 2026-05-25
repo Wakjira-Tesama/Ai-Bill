@@ -1,0 +1,271 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum BillCategory {
+  ELECTRICITY
+  WATER
+  INTERNET
+  TAX
+  RENT
+  SUBSCRIPTION
+  SCHOOL_FEES
+  INSURANCE
+  OTHER
+}
+
+enum BillFrequency {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum TransactionStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+  RETRYING
+  CANCELLED
+}
+
+enum NotificationType {
+  BILL_REMINDER
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+  LOW_BALANCE
+  SYSTEM_ERROR
+  EMAIL_VERIFICATION
+  PHONE_VERIFICATION
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+  TELEGRAM
+  IN_APP
+}
+
+enum PaymentQueueStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id                    String    @id @default(uuid())
+  email                 String    @unique
+  passwordHash          String
+  firstName             String
+  lastName              String
+  phone                 String?   @unique
+  role                  UserRole  @default(USER)
+  emailVerified         Boolean   @default(false)
+  phoneVerified         Boolean   @default(false)
+  emailVerifyToken      String?
+  passwordResetToken    String?
+  passwordResetExpires  DateTime?
+  telebirrAccountId     String?
+  telebirrPhone         String?
+  minBalanceThreshold   Decimal   @default(500) @db.Decimal(12, 2)
+  notifyEmail           Boolean   @default(true)
+  notifySms             Boolean   @default(true)
+  notifyPush            Boolean   @default(true)
+  notifyTelegram        Boolean   @default(false)
+  telegramChatId        String?
+  biometricEnabled      Boolean   @default(false)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  bills           Bill[]
+  transactions    Transaction[]
+  receipts        Receipt[]
+  notifications   Notification[]
+  walletLogs      WalletLog[]
+  refreshTokens   RefreshToken[]
+  otpCodes        OtpCode[]
+  paymentQueues   PaymentQueue[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model OtpCode {
+  id        String   @id @default(uuid())
+  userId    String
+  code      String
+  purpose   String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("otp_codes")
+}
+
+model Bill {
+  id               String        @id @default(uuid())
+  userId           String
+  name             String
+  category         BillCategory
+  serviceProvider  String
+  accountNumber    String
+  amount           Decimal       @db.Decimal(12, 2)
+  currency         String        @default("ETB")
+  dueDate          DateTime
+  nextDueDate      DateTime
+  frequency        BillFrequency @default(MONTHLY)
+  autoPayEnabled   Boolean       @default(false)
+  paused           Boolean       @default(false)
+  reminderDays     Int           @default(3)
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions   Transaction[]
+  paymentQueues  PaymentQueue[]
+
+  @@index([userId])
+  @@index([nextDueDate, autoPayEnabled, paused])
+  @@map("bills")
+}
+
+model Transaction {
+  id                String            @id @default(uuid())
+  userId            String
+  billId            String?
+  amount            Decimal           @db.Decimal(12, 2)
+  currency          String            @default("ETB")
+  status            TransactionStatus @default(PENDING)
+  telebirrTxnId     String?
+  idempotencyKey    String?           @unique
+  failureReason     String?
+  retryCount        Int               @default(0)
+  paidAt            DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bill     Bill?     @relation(fields: [billId], references: [id], onDelete: SetNull)
+  receipt  Receipt?
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("transactions")
+}
+
+model Receipt {
+  id              String   @id @default(uuid())
+  userId          String
+  transactionId   String   @unique
+  imageUrl        String?
+  pdfUrl          String?
+  ocrText         String?
+  provider        String
+  reference       String
+  amount          Decimal  @db.Decimal(12, 2)
+  currency        String   @default("ETB")
+  paidAt          DateTime
+  createdAt       DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([paidAt])
+  @@map("receipts")
+}
+
+model Notification {
+  id        String              @id @default(uuid())
+  userId    String
+  type      NotificationType
+  channel   NotificationChannel @default(IN_APP)
+  title     String
+  message   String
+  read      Boolean             @default(false)
+  metadata  Json?
+  sentAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@map("notifications")
+}
+
+model WalletLog {
+  id        String   @id @default(uuid())
+  userId    String
+  balance   Decimal  @db.Decimal(12, 2)
+  currency  String   @default("ETB")
+  source    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("wallet_logs")
+}
+
+model SystemLog {
+  id        String   @id @default(uuid())
+  level     String
+  message   String
+  context   Json?
+  userId    String?
+  createdAt DateTime @default(now())
+
+  @@index([level])
+  @@index([createdAt])
+  @@map("system_logs")
+}
+
+model PaymentQueue {
+  id             String             @id @default(uuid())
+  userId         String
+  billId         String
+  status         PaymentQueueStatus @default(QUEUED)
+  scheduledFor   DateTime
+  attempts       Int                @default(0)
+  maxAttempts    Int                @default(3)
+  lastError      String?
+  idempotencyKey String             @unique
+  processedAt    DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bill Bill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledFor])
+  @@map("payment_queues")
+}
